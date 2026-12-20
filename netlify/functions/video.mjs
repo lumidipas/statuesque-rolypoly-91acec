@@ -11,7 +11,11 @@ async function runwayRequest(path,body) {
     headers:{Authorization:'Bearer '+process.env.RUNWAYML_API_SECRET,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'},
     ...(body?{body:JSON.stringify(body)}:{})
   });
-  if(!response.ok)throw new Error('Runway no pudo atender la solicitud.');
+  if(!response.ok){
+    const error=new Error('Runway rechazó la solicitud.');
+    error.runwayStatus=response.status;
+    throw error;
+  }
   return response.json();
 }
 async function reserve(store) {
@@ -38,7 +42,7 @@ export default async function handler(req) {
         return reply({error:'Escribe una idea y elige 5 o 10 segundos.'},400);
       }
       if(!await reserve(store))return reply({error:'Se alcanzó el cupo diario de clips.'},429);
-      const prompt=[p.idea,String(p.style||''),...(Array.isArray(p.scenes)?p.scenes.slice(0,5).map(s=>String(s.text||'')):[])].join('. ').slice(0,3000);
+      const prompt=[p.idea,String(p.style||''),...(Array.isArray(p.scenes)?p.scenes.slice(0,5).map(s=>String(s.text||'')):[])].join('. ').slice(0,1000);
       const task=await runwayRequest('/text_to_video',{
         model:'gen4.5',promptText:prompt,duration:p.duration,
         ratio:p.platform==='YouTube horizontal'?'1280:720':'720:1280'
@@ -58,7 +62,8 @@ export default async function handler(req) {
       return reply({id,status:'running',stage:'Runway está procesando el clip'});
     }
     return reply({error:'Método no disponible.'},405);
-  }catch{
-    return reply({error:'No se pudo completar la solicitud a Runway.'},502);
+  }catch(error){
+    const messages={400:'Runway rechazó los parámetros del video.',401:'Runway no reconoce la clave de API.',402:'Runway indica que faltan créditos.',403:'El proyecto de Runway no tiene acceso a esta generación.',429:'Runway alcanzó su límite de solicitudes. Intenta más tarde.'};
+    return reply({error:messages[error.runwayStatus]||'No se pudo completar la solicitud a Runway.'},502);
   }
 }

@@ -21,8 +21,9 @@ async function runwayRequest(path,body) {
 async function reserve(store) {
   const day=new Date().toISOString().slice(0,10);
   for(let i=0;i<limit();i++){
-    const result=await store.set(day+'/slot-'+i,'reserved',{onlyIfNew:true});
-    if(result.modified)return true;
+    const key=day+'/slot-'+i;
+    const result=await store.set(key,'reserved',{onlyIfNew:true});
+    if(result.modified)return key;
   }
   return false;
 }
@@ -41,12 +42,19 @@ export default async function handler(req) {
       if(typeof p.idea!=='string'||!p.idea.trim()||p.idea.length>1500||![5,10].includes(p.duration)){
         return reply({error:'Escribe una idea y elige 5 o 10 segundos.'},400);
       }
-      if(!await reserve(store))return reply({error:'Se alcanzó el cupo diario de clips.'},429);
+      const slot=await reserve(store);
+      if(!slot)return reply({error:'Se alcanzó el cupo diario de clips. Se renueva a las 00:00 UTC.'},429);
       const prompt=[p.idea,String(p.style||''),...(Array.isArray(p.scenes)?p.scenes.slice(0,5).map(s=>String(s.text||'')):[])].join('. ').slice(0,1000);
-      const task=await runwayRequest('/text_to_video',{
-        model:'gen4.5',promptText:prompt,duration:p.duration,
-        ratio:p.platform==='YouTube horizontal'?'1280:720':'720:1280'
-      });
+      let task;
+      try{
+        task=await runwayRequest('/text_to_video',{
+          model:'gen4.5',promptText:prompt,duration:p.duration,
+          ratio:p.platform==='YouTube horizontal'?'1280:720':'720:1280'
+        });
+      }catch(error){
+        if(error.runwayStatus>=400&&error.runwayStatus<500)await store.delete(slot);
+        throw error;
+      }
       const id=randomUUID();
       await store.setJSON('job/'+id,{taskId:task.id});
       return reply({id,status:'running',stage:'Generando clip con Runway'},202);

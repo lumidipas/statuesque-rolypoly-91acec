@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 const runway='https://api.dev.runwayml.com/v1';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-const limit=()=>Math.max(0,Math.min(20,Math.floor(Number(process.env.VIRALMIND_DAILY_CLIPS)||0)));
+const limit=()=>Math.max(0,Math.min(20,Math.floor(Number(process.env.VIRALMIND_DAILY_CLIPS??3)||0)));
 const ready=()=>Boolean(process.env.RUNWAYML_API_SECRET)&&limit()>0;
 async function runwayRequest(path,body) {
   const response=await fetch(runway+path,{

@@ -67,10 +67,17 @@ else if(d.scene!==undefined){stopPlay();sceneIndex=Number(d.scene);render()}
 else if(d.plan){modal('Plan '+d.plan,`<p class="muted">Plan de referencia de $ ${Number(state.plans[d.plan].price)} al mes. La contratación requiere conectar un proveedor de pagos.</p>`)}
 else if(d.mediaDel!==undefined||d.calDel!==undefined){let media=d.mediaDel!==undefined,idx=Number(media?d.mediaDel:d.calDel);modal('Confirmar eliminación','<p class="muted">¿Quieres eliminar este elemento local?</p><div class="actions"><button id="confirmItem">Eliminar</button><button id="cancelItem">Cancelar</button></div>');document.querySelector('#confirmItem').onclick=()=>{(media?state.media:state.calendar).splice(idx,1);save();closeModal();render()};document.querySelector('#cancelItem').onclick=closeModal}
 });
+function videoApi(kind,id=''){
+  if(location.hostname.endsWith('netlify.app')){
+    const base='/.netlify/functions/video';
+    return kind==='status'?base+'?status=1':kind==='job'?base+'?id='+encodeURIComponent(id):base;
+  }
+  return kind==='status'?'/api/status':kind==='job'?'/api/jobs/'+encodeURIComponent(id):'/api/jobs';
+}
 let providerReady=false;
 const originalRender=render;
 render=function(){originalRender();if(page==='editor'){let p=current();if(p?.videoUrl){let preview=document.querySelector('#preview');let v=document.createElement('video');v.src=p.videoUrl;v.controls=true;v.style.cssText='width:100%;height:100%;object-fit:contain;grid-area:1/1';preview.replaceChildren(v);document.querySelector('#exportVideo').onclick=()=>{let a=document.createElement('a');a.href=p.videoUrl;a.target='_blank';a.rel='noopener';a.download='viralmind-video.mp4';a.click()}}}};
-if(location.protocol==='http:'||location.protocol==='https:')fetch('/api/status').then(r=>r.ok?r.json():null).then(v=>{{providerReady=Boolean(v?.videoProvider);let n=document.querySelector('#providerNotice');if(n&&providerReady)n.textContent='Proveedor de video conectado. La generación puede tener costes según el servicio contratado.'}}).catch(()=>{});
+if(location.protocol==='http:'||location.protocol==='https:')fetch(videoApi('status')).then(r=>r.ok?r.json():null).then(v=>{{providerReady=Boolean(v?.videoProvider);window.dispatchEvent(new Event('video-provider-ready'));let n=document.querySelector('#providerNotice');if(n&&providerReady)n.textContent='Proveedor de video conectado. La generación puede tener costes según el servicio contratado.'}}).catch(()=>{});
 async function generateProject(d){
  if(!d.idea||d.duration<5||d.duration>600){toast('Revisa la idea y la duración.');return}
  if(!providerReady){persistProject(d,true);return}
@@ -78,10 +85,10 @@ async function generateProject(d){
  const submit=document.querySelector('#createForm button[type=submit]');submit.disabled=true;
  modal('Generación de video','<p class="muted" id="jobStatus">Enviando solicitud al proveedor…</p>');
  try{
-  let r=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});let job=await r.json();if(!r.ok)throw Error(job.error||'No se pudo iniciar el trabajo.');
+  let r=await fetch(videoApi('jobs'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});let job=await r.json();if(!r.ok)throw Error(job.error||'No se pudo iniciar el trabajo.');
   while(job.status==='queued'||job.status==='running'){
    let el=document.querySelector('#jobStatus');if(el)el.textContent=job.stage||'Procesando con el proveedor…';
-   await new Promise(resolve=>setTimeout(resolve,1500));r=await fetch('/api/jobs/'+encodeURIComponent(job.id));if(!r.ok)throw Error('No se pudo consultar el trabajo.');job=await r.json();
+   await new Promise(resolve=>setTimeout(resolve,1500));r=await fetch(videoApi('job',job.id));if(!r.ok)throw Error('No se pudo consultar el trabajo.');job=await r.json();
   }
   if(job.status!=='completed')throw Error(job.error||'La generación falló.');
   persistProject(d,true);let p=current();p.status='Completado';p.month=new Date().toISOString().slice(0,7);p.videoUrl=job.videoUrl;save();render();toast('Video generado por el proveedor.');

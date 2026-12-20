@@ -1,5 +1,22 @@
 (() => {
   const priorView = view, priorRender = render;
+  function cloudForm() {
+    if(!location.hostname.endsWith('netlify.app'))return;
+    const form=document.querySelector('#createForm');
+    if(!form)return;
+    const submit=form.querySelector('button[type=submit]'),notice=document.querySelector('#providerNotice');
+    if(!providerReady){
+      if(submit)submit.textContent='Preparar borrador';
+      return;
+    }
+    const duration=form.elements.duration,previous=Number(duration.value);
+    duration.innerHTML='<option value="5">5 segundos</option><option value="10">10 segundos</option>';
+    duration.value=previous===10?'10':'5';
+    document.querySelector('#customField')?.classList.add('hidden');
+    if(submit)submit.textContent='Generar clip real con Runway';
+    if(notice)notice.textContent='Genera un clip real de 5 o 10 segundos. La solicitud consume créditos de Runway y está sujeta al cupo diario del sitio.';
+  }
+  window.addEventListener('video-provider-ready',cloudForm);
   const priorGenerate = generateProject;
   generateProject=async d=>{
     if(!providerReady)return priorGenerate(d);
@@ -170,7 +187,7 @@
     const synth=window.speechSynthesis,sel=document.querySelector('#voiceDevice');if(!sel)return;
     const status=document.querySelector('#runwayVoiceStatus'), run=document.querySelector('#runwaySpeak');
     if(location.protocol==='http:'||location.protocol==='https:'){
-      fetch('/api/status').then(r=>r.ok?r.json():null).then(data=>{
+      fetch(videoApi('status')).then(r=>r.ok?r.json():null).then(data=>{
         if(!status.isConnected)return;
         run.disabled=!data?.voiceProvider;
         status.textContent=data?.voiceProvider?'La generación usa créditos de Runway.':'Proveedor pendiente. Disponible al ejecutar el servidor local con Runway configurado.';
@@ -231,6 +248,7 @@
     if(page==='retention'){let e=document.querySelector('#retProject');if(e)e.onchange=()=>showRetention(e.value)}
     if(page==='director'){let e=document.querySelector('#dirProject');if(e)e.onchange=()=>showDirector(e.value)}
     if(page==='create'){
+      cloudForm();
       let form=document.querySelector('#createForm'),idea=document.querySelector('#idea');
       if(form&&idea){
         let bar=document.createElement('div');bar.className='notice';
